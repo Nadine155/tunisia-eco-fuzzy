@@ -1,0 +1,10 @@
+site_id,region,season,air_pollution_aqi,water_salinity,soil_moisture,soil_erosion,vegetation_cover,biodiversity_index,heat_stress,coastal_runoff,groundwater_depletion,fire_hazard
+1,Sousse Coast,Summer,62,68,30,52,42,45,82,74,64,66
+2,Tozeur Oasis,Summer,35,84,,78,32,35,90,15,88,72
+3,Ichkeul Wetland,Spring,22,28,78,20,82,85,32,24,25,18
+4,Bizerte Lagoon,Autumn,48,55,58,40,60,62,50,58,45,35
+5,Sfax Industrial,Summer,78,72,22,60,25,28,85,80,75,58
+6,Djerba Coast,Summer,50,65,35,48,45,50,80,70,60,60
+7,Kasserine Steppe,Summer,30,45,18,82,28,34,88,12,80,79
+8,Cap Bon,Spring,28,40,72,26,76,78,40,35,32,24
+5,Sfax Industrial,Summer,78,72,22,60,25,28,85,80,75,58

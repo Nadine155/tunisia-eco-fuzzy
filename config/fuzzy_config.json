@@ -1,0 +1,71 @@
+{
+  "project_name": "Tunisia Global Ecological Risk DSS",
+  "inference": {
+    "method": "mamdani",
+    "defuzzify": "centroid",
+    "universe_min": 0,
+    "universe_max": 100,
+    "step": 1
+  },
+  "inputs": [
+    "air_pollution_aqi",
+    "water_salinity",
+    "soil_moisture",
+    "soil_erosion",
+    "vegetation_cover",
+    "biodiversity_index",
+    "heat_stress",
+    "coastal_runoff",
+    "groundwater_depletion",
+    "fire_hazard"
+  ],
+  "outputs": {
+    "ecological_risk": {
+      "low": [0, 0, 35],
+      "moderate": [25, 50, 75],
+      "high": [65, 100, 100]
+    },
+    "recommended_action": {
+      "monitor": [0, 0, 40],
+      "targeted_conservation": [30, 55, 80],
+      "emergency_intervention": [70, 100, 100]
+    }
+  },
+  "input_sets": {
+    "low": [0, 0, 45],
+    "medium": [25, 50, 75],
+    "high": [55, 100, 100]
+  },
+  "rule_presets": [
+    {"when": {"heat_stress": "high", "fire_hazard": "high"}, "risk": "high", "action": "emergency_intervention"},
+    {"when": {"water_salinity": "high", "groundwater_depletion": "high"}, "risk": "high", "action": "emergency_intervention"},
+    {"when": {"coastal_runoff": "high", "biodiversity_index": "low"}, "risk": "high", "action": "emergency_intervention"},
+    {"when": {"air_pollution_aqi": "high", "heat_stress": "high"}, "risk": "high", "action": "targeted_conservation"},
+    {"when": {"soil_erosion": "high", "vegetation_cover": "low"}, "risk": "high", "action": "targeted_conservation"},
+    {"when": {"soil_moisture": "low", "heat_stress": "high"}, "risk": "high", "action": "targeted_conservation"},
+    {"when": {"water_salinity": "high", "soil_moisture": "low"}, "risk": "high", "action": "targeted_conservation"},
+    {"when": {"biodiversity_index": "low", "vegetation_cover": "low"}, "risk": "high", "action": "targeted_conservation"},
+    {"when": {"fire_hazard": "high", "vegetation_cover": "medium"}, "risk": "high", "action": "targeted_conservation"},
+    {"when": {"groundwater_depletion": "high", "coastal_runoff": "medium"}, "risk": "high", "action": "targeted_conservation"},
+    {"when": {"air_pollution_aqi": "medium", "coastal_runoff": "medium"}, "risk": "moderate", "action": "targeted_conservation"},
+    {"when": {"soil_erosion": "medium", "soil_moisture": "medium"}, "risk": "moderate", "action": "targeted_conservation"},
+    {"when": {"heat_stress": "medium", "water_salinity": "medium"}, "risk": "moderate", "action": "targeted_conservation"},
+    {"when": {"biodiversity_index": "medium", "vegetation_cover": "medium"}, "risk": "moderate", "action": "monitor"},
+    {"when": {"fire_hazard": "medium", "groundwater_depletion": "medium"}, "risk": "moderate", "action": "targeted_conservation"},
+    {"when": {"air_pollution_aqi": "high", "vegetation_cover": "high"}, "risk": "moderate", "action": "targeted_conservation"},
+    {"when": {"coastal_runoff": "high", "water_salinity": "low"}, "risk": "moderate", "action": "targeted_conservation"},
+    {"when": {"soil_moisture": "low", "biodiversity_index": "high"}, "risk": "moderate", "action": "monitor"},
+    {"when": {"soil_erosion": "low", "heat_stress": "high"}, "risk": "moderate", "action": "monitor"},
+    {"when": {"groundwater_depletion": "medium", "soil_moisture": "high"}, "risk": "moderate", "action": "monitor"},
+    {"when": {"air_pollution_aqi": "low", "coastal_runoff": "low"}, "risk": "low", "action": "monitor"},
+    {"when": {"vegetation_cover": "high", "biodiversity_index": "high"}, "risk": "low", "action": "monitor"},
+    {"when": {"soil_moisture": "high", "soil_erosion": "low"}, "risk": "low", "action": "monitor"},
+    {"when": {"water_salinity": "low", "groundwater_depletion": "low"}, "risk": "low", "action": "monitor"},
+    {"when": {"heat_stress": "low", "fire_hazard": "low"}, "risk": "low", "action": "monitor"},
+    {"when": {"air_pollution_aqi": "low", "heat_stress": "low"}, "risk": "low", "action": "monitor"},
+    {"when": {"coastal_runoff": "low", "biodiversity_index": "high"}, "risk": "low", "action": "monitor"},
+    {"when": {"soil_erosion": "low", "vegetation_cover": "high"}, "risk": "low", "action": "monitor"},
+    {"when": {"water_salinity": "low", "soil_moisture": "high"}, "risk": "low", "action": "monitor"},
+    {"when": {"groundwater_depletion": "low", "fire_hazard": "low"}, "risk": "low", "action": "monitor"}
+  ]
+}
