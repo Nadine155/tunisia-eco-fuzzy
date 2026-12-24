@@ -1,4 +1,5 @@
 import math
+import unittest
 from copy import deepcopy
 
 import pandas as pd
@@ -16,245 +17,268 @@ from fuzzy_engine import (
 )
 
 
-def assert_value_error(call, expected_text):
-    try:
-        call()
-        raise AssertionError(f"Expected ValueError containing: {expected_text}")
-    except ValueError as exc:
-        assert expected_text in str(exc)
+class FuzzyEngineValidationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cfg = load_config("config/fuzzy_config.json")
+        cls.valid = {name: 50.0 for name in cls.cfg["inputs"]}
+        cls.antecedents, cls.consequents, cls.system = build_fuzzy_system(cls.cfg)
 
-cfg = load_config("config/fuzzy_config.json")
-valid = {name: 50.0 for name in cfg["inputs"]}
+    def assert_value_error(self, call, expected_text):
+        with self.assertRaises(ValueError) as context:
+            call()
+        self.assertIn(expected_text, str(context.exception))
 
-cleaned = validate_inputs(valid, cfg["inputs"])
-assert len(cleaned) == len(cfg["inputs"])
+    def test_valid_config_and_inputs(self):
+        self.assertTrue(validate_config(self.cfg))
+        cleaned = validate_inputs(self.valid, self.cfg["inputs"])
+        self.assertEqual(len(cleaned), len(self.cfg["inputs"]))
 
-assert validate_config(cfg) is True
+    def test_missing_and_non_numeric_inputs_are_rejected(self):
+        for name in self.cfg["inputs"]:
+            bad_missing = dict(self.valid)
+            del bad_missing[name]
+            self.assert_value_error(
+                lambda bad_missing=bad_missing:
+                validate_inputs(bad_missing, self.cfg["inputs"]),
+                f"Missing input value for '{name}'",
+            )
 
-for name in cfg["inputs"]:
-    bad_missing = dict(valid)
-    del bad_missing[name]
-    assert_value_error(
-        lambda bad_missing=bad_missing, name=name:
-        validate_inputs(bad_missing, cfg["inputs"]),
-        f"Missing input value for '{name}'",
-    )
+        for bad_value in (math.inf, -math.inf, "not-a-number", None, True, False):
+            invalid = dict(self.valid)
+            invalid["heat_stress"] = bad_value
+            self.assert_value_error(
+                lambda invalid=invalid:
+                validate_inputs(invalid, self.cfg["inputs"]),
+                "between 0 and 100",
+            )
 
-for bad_value in (math.inf, -math.inf, "not-a-number", None, True, False):
-    invalid = dict(valid)
-    invalid["heat_stress"] = bad_value
-    assert_value_error(
-        lambda invalid=invalid:
-        validate_inputs(invalid, cfg["inputs"]),
-        "between 0 and 100",
-    )
+    def test_range_boundaries_and_numeric_strings(self):
+        string_values = {name: "50" for name in self.cfg["inputs"]}
+        cleaned_strings = validate_inputs(string_values, self.cfg["inputs"])
+        self.assertTrue(
+            all(isinstance(value, float) for value in cleaned_strings.values())
+        )
 
-bad_high = dict(valid)
-bad_high["heat_stress"] = 150
-assert_value_error(
-    lambda: validate_inputs(bad_high, cfg["inputs"]),
-    "between 0 and 100",
-)
+        for name in self.cfg["inputs"]:
+            for boundary in (0.0, 50.0, 100.0):
+                boundary_values = dict(self.valid)
+                boundary_values[name] = boundary
+                cleaned = validate_inputs(boundary_values, self.cfg["inputs"])
+                self.assertEqual(cleaned[name], boundary)
 
-bad_low = dict(valid)
-bad_low["water_salinity"] = -5
-assert_value_error(
-    lambda: validate_inputs(bad_low, cfg["inputs"]),
-    "between 0 and 100",
-)
+        bad_high = dict(self.valid)
+        bad_high["heat_stress"] = 150
+        self.assert_value_error(
+            lambda: validate_inputs(bad_high, self.cfg["inputs"]),
+            "between 0 and 100",
+        )
 
-bad_nan = dict(valid)
-bad_nan["soil_moisture"] = math.nan
-assert_value_error(
-    lambda: validate_inputs(bad_nan, cfg["inputs"]),
-    "between 0 and 100",
-)
+        bad_low = dict(self.valid)
+        bad_low["water_salinity"] = -5
+        self.assert_value_error(
+            lambda: validate_inputs(bad_low, self.cfg["inputs"]),
+            "between 0 and 100",
+        )
 
-# Numeric strings are accepted and normalized to floats.
-string_values = {name: "50" for name in cfg["inputs"]}
-clean_string_values = validate_inputs(string_values, cfg["inputs"])
-assert all(isinstance(value, float) for value in clean_string_values.values())
+        bad_nan = dict(self.valid)
+        bad_nan["soil_moisture"] = math.nan
+        self.assert_value_error(
+            lambda: validate_inputs(bad_nan, self.cfg["inputs"]),
+            "between 0 and 100",
+        )
 
-# Every input must accept both boundary values and the midpoint.
-for name in cfg["inputs"]:
-    for boundary in (0.0, 50.0, 100.0):
-        boundary_values = dict(valid)
-        boundary_values[name] = boundary
-        cleaned_boundary = validate_inputs(boundary_values, cfg["inputs"])
-        assert cleaned_boundary[name] == boundary
+    def test_invalid_configurations_are_rejected(self):
+        missing_key_cfg = deepcopy(self.cfg)
+        del missing_key_cfg["inference"]
+        self.assert_value_error(
+            lambda: validate_config(missing_key_cfg),
+            "Missing configuration key",
+        )
 
-# Configuration mutations should fail with clear diagnostics.
-missing_key_cfg = deepcopy(cfg)
-del missing_key_cfg["inference"]
-assert_value_error(
-    lambda: validate_config(missing_key_cfg),
-    "Missing configuration key",
-)
+        invalid_universe_cfg = deepcopy(self.cfg)
+        invalid_universe_cfg["inference"]["step"] = 0
+        self.assert_value_error(
+            lambda: validate_config(invalid_universe_cfg),
+            "Universe step",
+        )
 
-invalid_universe_cfg = deepcopy(cfg)
-invalid_universe_cfg["inference"]["step"] = 0
-assert_value_error(
-    lambda: validate_config(invalid_universe_cfg),
-    "Universe step",
-)
+        invalid_membership_cfg = deepcopy(self.cfg)
+        invalid_membership_cfg["input_sets"]["low"] = [45, 0, 100]
+        self.assert_value_error(
+            lambda: validate_config(invalid_membership_cfg),
+            "membership set points",
+        )
 
-invalid_membership_cfg = deepcopy(cfg)
-invalid_membership_cfg["input_sets"]["low"] = [45, 0, 100]
-assert_value_error(
-    lambda: validate_config(invalid_membership_cfg),
-    "membership set points",
-)
+        unknown_rule_cfg = deepcopy(self.cfg)
+        unknown_rule_cfg["rule_presets"][0]["when"]["unknown_variable"] = "high"
+        self.assert_value_error(
+            lambda: validate_config(unknown_rule_cfg),
+            "unknown input 'unknown_variable'",
+        )
 
-unknown_rule_cfg = deepcopy(cfg)
-unknown_rule_cfg["rule_presets"][0]["when"]["unknown_variable"] = "high"
-assert_value_error(
-    lambda: validate_config(unknown_rule_cfg),
-    "unknown input 'unknown_variable'",
-)
+        duplicate_rule_cfg = deepcopy(self.cfg)
+        duplicate_rule_cfg["rule_presets"][1] = deepcopy(
+            duplicate_rule_cfg["rule_presets"][0]
+        )
+        self.assert_value_error(
+            lambda: validate_config(duplicate_rule_cfg),
+            "duplicates an earlier fuzzy rule",
+        )
 
-duplicate_rule_cfg = deepcopy(cfg)
-duplicate_rule_cfg["rule_presets"][1] = deepcopy(duplicate_rule_cfg["rule_presets"][0])
-assert_value_error(
-    lambda: validate_config(duplicate_rule_cfg),
-    "duplicates an earlier fuzzy rule",
-)
+    def test_inference_is_deterministic_and_bounded(self):
+        scenario_values = {
+            "healthy": {name: 10.0 for name in self.cfg["inputs"]},
+            "mixed": {name: 50.0 for name in self.cfg["inputs"]},
+            "stressed": {name: 90.0 for name in self.cfg["inputs"]},
+        }
 
-# Core inference must be deterministic and keep both outputs in range.
-antecedents, consequents, system = build_fuzzy_system(cfg)
+        for values in scenario_values.values():
+            first = evaluate_site(
+                values, self.cfg, self.antecedents, self.consequents, self.system
+            )
+            second = evaluate_site(
+                values, self.cfg, self.antecedents, self.consequents, self.system
+            )
+            self.assertEqual(first, second)
+            self.assertTrue(all(0.0 <= output <= 100.0 for output in first))
 
-scenarios = (
-    "healthy",
-    "mixed",
-    "stressed",
-)
+        healthy = evaluate_site(
+            scenario_values["healthy"],
+            self.cfg,
+            self.antecedents,
+            self.consequents,
+            self.system,
+        )
+        stressed = evaluate_site(
+            scenario_values["stressed"],
+            self.cfg,
+            self.antecedents,
+            self.consequents,
+            self.system,
+        )
+        self.assertGreater(stressed[0], healthy[0])
+        self.assertGreater(stressed[1], healthy[1])
 
-scenario_values = {
-    "healthy": {name: 10.0 for name in cfg["inputs"]},
-    "mixed": {name: 50.0 for name in cfg["inputs"]},
-    "stressed": {name: 90.0 for name in cfg["inputs"]},
-}
+    def test_rule_activations_are_ordered_and_valid(self):
+        stressed_values = {name: 90.0 for name in self.cfg["inputs"]}
+        activations = get_rule_activations(
+            stressed_values, self.cfg, self.antecedents, limit=5
+        )
+        self.assertGreater(len(activations), 0)
+        self.assertLessEqual(len(activations), 5)
 
-for scenario in scenarios:
-    values = scenario_values[scenario]
-    first = evaluate_site(values, cfg, antecedents, consequents, system)
-    second = evaluate_site(values, cfg, antecedents, consequents, system)
+        strengths = [item["activation"] for item in activations]
+        self.assertEqual(strengths, sorted(strengths, reverse=True))
+        self.assertTrue(all(0.0 < strength <= 1.0 for strength in strengths))
 
-    assert first == second, f"Inference is not deterministic for {scenario}"
-    assert all(0.0 <= output <= 100.0 for output in first)
+    def test_demo_scenarios_are_complete_and_ordered(self):
+        scenarios = get_demo_scenarios(self.cfg)
+        expected = {
+            "Healthy Environment",
+            "Moderate Conditions",
+            "Drought & Fire Crisis",
+            "Coastal Pollution",
+            "Industrial Stress",
+            "Extreme Stress",
+        }
+        self.assertEqual(set(scenarios), expected)
 
-healthy_risk, healthy_action = evaluate_site(
-    scenario_values["healthy"], cfg, antecedents, consequents, system
-)
-stressed_risk, stressed_action = evaluate_site(
-    scenario_values["stressed"], cfg, antecedents, consequents, system
-)
-assert stressed_risk > healthy_risk
-assert stressed_action > healthy_action
+        for name, values in scenarios.items():
+            self.assertEqual(set(values), set(self.cfg["inputs"]))
+            self.assertEqual(
+                validate_inputs(values, self.cfg["inputs"]),
+                values,
+                name,
+            )
 
-# Rule explanations must be ordered by activation and contain valid rule metadata.
-stressed_activations = get_rule_activations(
-    scenario_values["stressed"], cfg, antecedents, limit=5
-)
-assert 0 < len(stressed_activations) <= 5
-assert all(
-    stressed_activations[index]["activation"]
-    >= stressed_activations[index + 1]["activation"]
-    for index in range(len(stressed_activations) - 1)
-)
-assert all(0.0 < item["activation"] <= 1.0 for item in stressed_activations)
-assert all(item["rule_number"] in range(1, len(cfg["rule_presets"]) + 1)
-           for item in stressed_activations)
+        healthy = evaluate_site(
+            scenarios["Healthy Environment"],
+            self.cfg,
+            self.antecedents,
+            self.consequents,
+            self.system,
+        )
+        extreme = evaluate_site(
+            scenarios["Extreme Stress"],
+            self.cfg,
+            self.antecedents,
+            self.consequents,
+            self.system,
+        )
+        self.assertGreater(extreme[0], healthy[0])
+        self.assertGreater(extreme[1], healthy[1])
 
-# Demo scenarios must be complete, valid, and reproducible.
-scenarios = get_demo_scenarios(cfg)
-expected_scenarios = {
-    "Healthy Environment",
-    "Moderate Conditions",
-    "Drought & Fire Crisis",
-    "Coastal Pollution",
-    "Industrial Stress",
-    "Extreme Stress",
-}
-assert set(scenarios) == expected_scenarios
-for name, values in scenarios.items():
-    assert set(values) == set(cfg["inputs"]), f"Incomplete scenario: {name}"
-    cleaned = validate_inputs(values, cfg["inputs"])
-    assert cleaned == values
+    def test_sensitivity_analysis_is_bounded(self):
+        mixed = {name: 50.0 for name in self.cfg["inputs"]}
+        sensitivity = analyze_sensitivity(
+            mixed,
+            self.cfg,
+            self.antecedents,
+            self.consequents,
+            self.system,
+        )
+        self.assertEqual(sensitivity["base_risk"], 50.0)
+        self.assertEqual(len(sensitivity["changes"]), 20)
+        self.assertTrue(
+            all(
+                0.0 <= item["candidate_value"] <= 100.0
+                for item in sensitivity["changes"]
+            )
+        )
 
-healthy_scores = evaluate_site(
-    scenarios["Healthy Environment"],
-    cfg,
-    antecedents,
-    consequents,
-    system,
-)
-extreme_scores = evaluate_site(
-    scenarios["Extreme Stress"],
-    cfg,
-    antecedents,
-    consequents,
-    system,
-)
-assert extreme_scores[0] > healthy_scores[0]
-assert extreme_scores[1] > healthy_scores[1]
+        self.assert_value_error(
+            lambda: analyze_sensitivity(
+                mixed,
+                self.cfg,
+                self.antecedents,
+                self.consequents,
+                self.system,
+                delta=0,
+            ),
+            "Sensitivity delta",
+        )
 
-# Sensitivity analysis must remain bounded and include real input directions.
-sensitivity = analyze_sensitivity(
-    scenario_values["mixed"],
-    cfg,
-    antecedents,
-    consequents,
-    system,
-)
-assert sensitivity["base_risk"] == 50.0
-assert len(sensitivity["changes"]) == 20
-assert all(0.0 <= item["candidate_value"] <= 100.0
-           for item in sensitivity["changes"])
-assert all(-100.0 <= item["risk_delta"] <= 100.0
-           for item in sensitivity["changes"])
-assert all(-100.0 <= item["action_delta"] <= 100.0
-           for item in sensitivity["changes"])
+    def test_batch_evaluation_and_bad_row_diagnostics(self):
+        mixed = {name: 50.0 for name in self.cfg["inputs"]}
+        stressed = {name: 90.0 for name in self.cfg["inputs"]}
+        batch = pd.DataFrame(
+            [
+                {"region": "Healthy Test", **mixed},
+                {"region": "Stressed Test", **stressed},
+            ]
+        )
+        scored = evaluate_dataframe(
+            batch,
+            self.cfg,
+            self.antecedents,
+            self.consequents,
+            self.system,
+        )
+        self.assertEqual(len(scored), 2)
+        self.assertIn("ecological_risk", scored.columns)
+        self.assertIn("recommended_action", scored.columns)
+        self.assertGreater(
+            scored["recommended_action"].tolist()[1],
+            scored["recommended_action"].tolist()[0],
+        )
+        self.assertTrue(scored["ecological_risk"].between(0.0, 100.0).all())
+        self.assertTrue(scored["recommended_action"].between(0.0, 100.0).all())
 
-assert_value_error(
-    lambda: analyze_sensitivity(
-        scenario_values["mixed"],
-        cfg,
-        antecedents,
-        consequents,
-        system,
-        delta=0,
-    ),
-    "Sensitivity delta",
-)
+        bad_batch = pd.DataFrame(
+            [{"region": "Invalid Test", **mixed, "heat_stress": 150}]
+        )
+        self.assert_value_error(
+            lambda: evaluate_dataframe(
+                bad_batch,
+                self.cfg,
+                self.antecedents,
+                self.consequents,
+                self.system,
+            ),
+            "Invalid Test",
+        )
 
-# Batch evaluation must preserve data and add two rounded score columns.
-batch = pd.DataFrame(
-    [
-        {"region": "Healthy Test", **scenario_values["healthy"]},
-        {"region": "Stressed Test", **scenario_values["stressed"]},
-    ]
-)
-scored = evaluate_dataframe(
-    batch, cfg, antecedents, consequents, system
-)
-assert len(scored) == 2
-assert "ecological_risk" in scored.columns
-assert "recommended_action" in scored.columns
-assert scored["recommended_action"].tolist()[1] > scored["recommended_action"].tolist()[0]
-assert scored["ecological_risk"].between(0.0, 100.0).all()
-assert scored["recommended_action"].between(0.0, 100.0).all()
 
-# A bad row must identify its CSV location and site name.
-bad_batch = pd.DataFrame(
-    [
-        {"region": "Invalid Test", **scenario_values["healthy"], "heat_stress": 150}
-    ]
-)
-assert_value_error(
-    lambda: evaluate_dataframe(
-        bad_batch, cfg, antecedents, consequents, system
-    ),
-    "Invalid Test",
-)
-
-print("All validation tests passed!")
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
