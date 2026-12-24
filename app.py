@@ -14,6 +14,7 @@ from fuzzy_engine import (
     load_config,
     build_fuzzy_system,
     evaluate_site,
+    get_demo_scenarios,
     get_rule_activations,
 )
 
@@ -71,6 +72,17 @@ class EcoFuzzyGUI:
             self.sliders[name] = var
             self.labels[name] = lbl
 
+        scenario_frame = ttk.Frame(left)
+        scenario_frame.pack(fill="x", pady=(8, 0))
+        ttk.Label(scenario_frame, text="Demo scenarios:").pack(anchor="w")
+        for name in get_demo_scenarios(self.cfg):
+            ttk.Button(
+                scenario_frame,
+                text=name,
+                command=lambda scenario_name=name:
+                self.load_scenario(scenario_name),
+            ).pack(fill="x", pady=1)
+
         ttk.Button(left, text="Evaluate Risk", command=self.evaluate).pack(fill="x", pady=(10, 0))
 
         right = ttk.Frame(main)
@@ -107,6 +119,12 @@ class EcoFuzzyGUI:
         self.site_cb.current(idx)
         for name in self.cfg["inputs"]:
             self.sliders[name].set(float(row[name]))
+        self.evaluate()
+
+    def load_scenario(self, scenario_name):
+        scenario = get_demo_scenarios(self.cfg)[scenario_name]
+        for name, value in scenario.items():
+            self.sliders[name].set(value)
         self.evaluate()
 
     def evaluate(self):

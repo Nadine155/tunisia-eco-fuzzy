@@ -7,6 +7,7 @@ from fuzzy_engine import (
     build_fuzzy_system,
     evaluate_dataframe,
     evaluate_site,
+    get_demo_scenarios,
     get_rule_activations,
     load_config,
     validate_config,
@@ -162,6 +163,39 @@ assert all(
 assert all(0.0 < item["activation"] <= 1.0 for item in stressed_activations)
 assert all(item["rule_number"] in range(1, len(cfg["rule_presets"]) + 1)
            for item in stressed_activations)
+
+# Demo scenarios must be complete, valid, and reproducible.
+scenarios = get_demo_scenarios(cfg)
+expected_scenarios = {
+    "Healthy Environment",
+    "Moderate Conditions",
+    "Drought & Fire Crisis",
+    "Coastal Pollution",
+    "Industrial Stress",
+    "Extreme Stress",
+}
+assert set(scenarios) == expected_scenarios
+for name, values in scenarios.items():
+    assert set(values) == set(cfg["inputs"]), f"Incomplete scenario: {name}"
+    cleaned = validate_inputs(values, cfg["inputs"])
+    assert cleaned == values
+
+healthy_scores = evaluate_site(
+    scenarios["Healthy Environment"],
+    cfg,
+    antecedents,
+    consequents,
+    system,
+)
+extreme_scores = evaluate_site(
+    scenarios["Extreme Stress"],
+    cfg,
+    antecedents,
+    consequents,
+    system,
+)
+assert extreme_scores[0] > healthy_scores[0]
+assert extreme_scores[1] > healthy_scores[1]
 
 # Batch evaluation must preserve data and add two rounded score columns.
 batch = pd.DataFrame(

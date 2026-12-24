@@ -221,6 +221,78 @@ def get_rule_activations(values, cfg, antecedents, limit=5):
     return activations[:limit]
 
 
+def get_demo_scenarios(cfg):
+    validate_config(cfg)
+    input_names = cfg["inputs"]
+    protective_inputs = {
+        "soil_moisture",
+        "vegetation_cover",
+        "biodiversity_index",
+    }
+
+    healthy = {}
+    stressed = {}
+    moderate = {}
+    drought = {}
+    coastal = {}
+    industrial = {}
+
+    for name in input_names:
+        moderate[name] = 50.0
+        if name in protective_inputs:
+            healthy[name] = 90.0
+            stressed[name] = 10.0
+        else:
+            healthy[name] = 10.0
+            stressed[name] = 90.0
+
+    drought.update(stressed)
+    drought.update(
+        {
+            "soil_moisture": 10.0,
+            "heat_stress": 95.0,
+            "fire_hazard": 95.0,
+            "groundwater_depletion": 95.0,
+            "vegetation_cover": 15.0,
+            "biodiversity_index": 20.0,
+        }
+    )
+
+    coastal.update(moderate)
+    coastal.update(
+        {
+            "water_salinity": 90.0,
+            "coastal_runoff": 95.0,
+            "groundwater_depletion": 85.0,
+            "biodiversity_index": 20.0,
+            "vegetation_cover": 25.0,
+        }
+    )
+
+    industrial.update(moderate)
+    industrial.update(
+        {
+            "air_pollution_aqi": 95.0,
+            "heat_stress": 90.0,
+            "soil_erosion": 85.0,
+            "vegetation_cover": 20.0,
+            "biodiversity_index": 25.0,
+        }
+    )
+
+    scenarios = {
+        "Healthy Environment": healthy,
+        "Moderate Conditions": moderate,
+        "Drought & Fire Crisis": drought,
+        "Coastal Pollution": coastal,
+        "Industrial Stress": industrial,
+        "Extreme Stress": stressed,
+    }
+    for name, values in scenarios.items():
+        scenarios[name] = validate_inputs(values, input_names)
+    return scenarios
+
+
 def evaluate_dataframe(df, cfg, antecedents, consequents, system):
     if df is None:
         raise ValueError("No site data was provided.")
