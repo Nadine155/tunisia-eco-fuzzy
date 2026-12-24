@@ -10,7 +10,12 @@ matplotlib.use("TkAgg")
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 
-from fuzzy_engine import load_config, build_fuzzy_system, evaluate_site
+from fuzzy_engine import (
+    load_config,
+    build_fuzzy_system,
+    evaluate_site,
+    get_rule_activations,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 OUTPUT_DIR = BASE_DIR / "outputs"
@@ -74,6 +79,18 @@ class EcoFuzzyGUI:
         self.result_lbl = ttk.Label(right, text="Risk: -- | Action: --", font=("Segoe UI", 11, "bold"))
         self.result_lbl.pack(anchor="w", pady=(0, 6))
 
+        explanation = ttk.LabelFrame(right, text="Strongest Activated Rules", padding=6)
+        explanation.pack(fill="x", pady=(0, 6))
+        self.rule_text = tk.Text(
+            explanation,
+            height=7,
+            width=78,
+            wrap="word",
+            state="disabled",
+            font=("Segoe UI", 9),
+        )
+        self.rule_text.pack(fill="x")
+
         self.fig = Figure(figsize=(6.0, 4.8), dpi=100)
         self.ax_risk = self.fig.add_subplot(211)
         self.ax_action = self.fig.add_subplot(212)
@@ -112,6 +129,29 @@ class EcoFuzzyGUI:
         self.result_lbl.config(
             text=f"Ecological Risk: {risk:.1f}/100  |  Action: {action:.1f}/100 ({action_text})"
         )
+
+        activations = get_rule_activations(
+            values, self.cfg, self.antecedents, limit=5
+        )
+        if activations:
+            lines = []
+            for item in activations:
+                conditions = " AND ".join(
+                    f"{name.replace('_', ' ')} = {term}"
+                    for name, term, _ in item["conditions"]
+                )
+                lines.append(
+                    f"R{item['rule_number']}  strength {item['activation']:.2f}  "
+                    f"{conditions}  -> risk: {item['risk']}, action: {item['action']}"
+                )
+            explanation_text = "\n".join(lines)
+        else:
+            explanation_text = "No rule is strongly activated at the current input values."
+
+        self.rule_text.config(state="normal")
+        self.rule_text.delete("1.0", "end")
+        self.rule_text.insert("1.0", explanation_text)
+        self.rule_text.config(state="disabled")
 
         x = self.consequents["ecological_risk"].universe
         self.ax_risk.clear()
