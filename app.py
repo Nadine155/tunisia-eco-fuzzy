@@ -11,6 +11,7 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 
 from fuzzy_engine import (
+    analyze_sensitivity,
     load_config,
     build_fuzzy_system,
     evaluate_site,
@@ -103,6 +104,18 @@ class EcoFuzzyGUI:
         )
         self.rule_text.pack(fill="x")
 
+        sensitivity = ttk.LabelFrame(right, text="Sensitivity Analysis (+/-10)", padding=6)
+        sensitivity.pack(fill="x", pady=(0, 6))
+        self.sensitivity_text = tk.Text(
+            sensitivity,
+            height=5,
+            width=78,
+            wrap="word",
+            state="disabled",
+            font=("Segoe UI", 9),
+        )
+        self.sensitivity_text.pack(fill="x")
+
         self.fig = Figure(figsize=(6.0, 4.8), dpi=100)
         self.ax_risk = self.fig.add_subplot(211)
         self.ax_action = self.fig.add_subplot(212)
@@ -170,6 +183,33 @@ class EcoFuzzyGUI:
         self.rule_text.delete("1.0", "end")
         self.rule_text.insert("1.0", explanation_text)
         self.rule_text.config(state="disabled")
+
+        sensitivity = analyze_sensitivity(
+            values, self.cfg, self.antecedents, self.consequents, self.system
+        )
+        ranked_changes = sorted(
+            sensitivity["changes"],
+            key=lambda item: abs(item["risk_delta"]) + abs(item["action_delta"]),
+            reverse=True,
+        )
+        sensitivity_lines = []
+        for item in ranked_changes[:5]:
+            sensitivity_lines.append(
+                f"{item['input'].replace('_', ' ')} {item['direction']} "
+                f"to {item['candidate_value']:.0f}: "
+                f"risk {item['risk_delta']:+.2f}, "
+                f"action {item['action_delta']:+.2f}"
+            )
+
+        self.sensitivity_text.config(state="normal")
+        self.sensitivity_text.delete("1.0", "end")
+        self.sensitivity_text.insert(
+            "1.0",
+            "\n".join(sensitivity_lines)
+            if sensitivity_lines
+            else "Sensitivity data unavailable at this boundary.",
+        )
+        self.sensitivity_text.config(state="disabled")
 
         x = self.consequents["ecological_risk"].universe
         self.ax_risk.clear()

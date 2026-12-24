@@ -221,6 +221,49 @@ def get_rule_activations(values, cfg, antecedents, limit=5):
     return activations[:limit]
 
 
+def analyze_sensitivity(values, cfg, antecedents, consequents, system, delta=10.0):
+    clean_vals = validate_inputs(values, cfg["inputs"])
+    if isinstance(delta, bool):
+        raise ValueError("Sensitivity delta must be greater than zero.")
+    try:
+        delta = float(delta)
+    except (TypeError, ValueError):
+        raise ValueError("Sensitivity delta must be greater than zero.")
+    if not math.isfinite(delta) or delta <= 0:
+        raise ValueError("Sensitivity delta must be greater than zero.")
+
+    base_risk, base_action = evaluate_site(
+        clean_vals, cfg, antecedents, consequents, system
+    )
+    results = []
+
+    for name in cfg["inputs"]:
+        for direction in ("increase", "decrease"):
+            changed = dict(clean_vals)
+            candidate = clean_vals[name] + delta if direction == "increase" else clean_vals[name] - delta
+            if candidate < 0.0 or candidate > 100.0:
+                continue
+            changed[name] = candidate
+            risk, action = evaluate_site(
+                changed, cfg, antecedents, consequents, system
+            )
+            results.append(
+                {
+                    "input": name,
+                    "direction": direction,
+                    "candidate_value": candidate,
+                    "risk_delta": risk - base_risk,
+                    "action_delta": action - base_action,
+                }
+            )
+
+    return {
+        "base_risk": base_risk,
+        "base_action": base_action,
+        "changes": results,
+    }
+
+
 def get_demo_scenarios(cfg):
     validate_config(cfg)
     input_names = cfg["inputs"]

@@ -4,6 +4,7 @@ from copy import deepcopy
 import pandas as pd
 
 from fuzzy_engine import (
+    analyze_sensitivity,
     build_fuzzy_system,
     evaluate_dataframe,
     evaluate_site,
@@ -196,6 +197,35 @@ extreme_scores = evaluate_site(
 )
 assert extreme_scores[0] > healthy_scores[0]
 assert extreme_scores[1] > healthy_scores[1]
+
+# Sensitivity analysis must remain bounded and include real input directions.
+sensitivity = analyze_sensitivity(
+    scenario_values["mixed"],
+    cfg,
+    antecedents,
+    consequents,
+    system,
+)
+assert sensitivity["base_risk"] == 50.0
+assert len(sensitivity["changes"]) == 20
+assert all(0.0 <= item["candidate_value"] <= 100.0
+           for item in sensitivity["changes"])
+assert all(-100.0 <= item["risk_delta"] <= 100.0
+           for item in sensitivity["changes"])
+assert all(-100.0 <= item["action_delta"] <= 100.0
+           for item in sensitivity["changes"])
+
+assert_value_error(
+    lambda: analyze_sensitivity(
+        scenario_values["mixed"],
+        cfg,
+        antecedents,
+        consequents,
+        system,
+        delta=0,
+    ),
+    "Sensitivity delta",
+)
 
 # Batch evaluation must preserve data and add two rounded score columns.
 batch = pd.DataFrame(
