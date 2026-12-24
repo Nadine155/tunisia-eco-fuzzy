@@ -1,6 +1,6 @@
 site_id,region,season,air_pollution_aqi,water_salinity,soil_moisture,soil_erosion,vegetation_cover,biodiversity_index,heat_stress,coastal_runoff,groundwater_depletion,fire_hazard,heat_level,ecological_risk,recommended_action
 1,Sousse Coast,Ete,62,68,30.0,52,42,45,82,74,64,66,High,60.39,40.92
-2,Tozeur Oasis,Ete,35,84,44.714285714285715,78,32,35,90,15,88,72,High,60.18,57.43
+2,Tozeur Oasis,Ete,35,84,44.71428571428572,78,32,35,90,15,88,72,High,60.18,57.43
 3,Ichkeul Wetland,Printemps,22,28,78.0,20,82,85,32,24,25,18,Low,23.01,24.62
 4,Bizerte Lagoon,Automne,48,55,58.0,40,60,62,50,58,45,35,Medium,45.99,39.63
 5,Sfax Industrial,Ete,78,72,22.0,60,25,28,85,80,75,58,High,86.46,65.31
