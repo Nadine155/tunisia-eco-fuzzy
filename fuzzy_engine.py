@@ -1,5 +1,6 @@
 import json
 import math
+from pathlib import Path
 import numpy as np
 import pandas as pd
 import skfuzzy as fuzz
@@ -219,6 +220,62 @@ def get_rule_activations(values, cfg, antecedents, limit=5):
         key=lambda item: (-item["activation"], item["rule_number"])
     )
     return activations[:limit]
+
+
+def export_evaluation_report(
+    path,
+    values,
+    cfg,
+    antecedents,
+    consequents,
+    system,
+    site_name="Custom Environmental Scenario",
+):
+    cleaned = validate_inputs(values, cfg["inputs"])
+    risk, action = evaluate_site(
+        cleaned, cfg, antecedents, consequents, system
+    )
+    activations = get_rule_activations(
+        cleaned, cfg, antecedents, limit=5
+    )
+
+    if action < 40:
+        action_text = "Monitor"
+    elif action < 70:
+        action_text = "Targeted Conservation"
+    else:
+        action_text = "Emergency Intervention"
+
+    lines = [
+        "Tunisia Ecological Risk DSS - Evaluation Report",
+        "=" * 48,
+        f"Site/scenario: {site_name}",
+        f"Ecological risk: {risk:.2f}/100",
+        f"Recommended action: {action:.2f}/100 ({action_text})",
+        "",
+        "Input values:",
+    ]
+    for name in cfg["inputs"]:
+        lines.append(f"- {name}: {cleaned[name]:.2f}")
+
+    lines.extend(["", "Strongest activated rules:"])
+    if activations:
+        for item in activations:
+            conditions = " AND ".join(
+                f"{name}={term}"
+                for name, term, _ in item["conditions"]
+            )
+            lines.append(
+                f"- R{item['rule_number']} (strength={item['activation']:.3f}): "
+                f"{conditions} -> risk={item['risk']}, action={item['action']}"
+            )
+    else:
+        lines.append("- No rule was activated.")
+
+    report_path = Path(path)
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return report_path
 
 
 def analyze_sensitivity(values, cfg, antecedents, consequents, system, delta=10.0):

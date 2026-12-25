@@ -1,6 +1,8 @@
 import math
+import tempfile
 import unittest
 from copy import deepcopy
+from pathlib import Path
 
 import pandas as pd
 
@@ -9,6 +11,7 @@ from fuzzy_engine import (
     build_fuzzy_system,
     evaluate_dataframe,
     evaluate_site,
+    export_evaluation_report,
     get_demo_scenarios,
     get_rule_activations,
     load_config,
@@ -238,6 +241,27 @@ class FuzzyEngineValidationTests(unittest.TestCase):
             ),
             "Sensitivity delta",
         )
+
+    def test_evaluation_report_export(self):
+        mixed = {name: 50.0 for name in self.cfg["inputs"]}
+        with tempfile.TemporaryDirectory() as temp_dir:
+            report_path = Path(temp_dir) / "evaluation_report.txt"
+            returned_path = export_evaluation_report(
+                report_path,
+                mixed,
+                self.cfg,
+                self.antecedents,
+                self.consequents,
+                self.system,
+                site_name="Test Scenario",
+            )
+            self.assertEqual(returned_path, report_path)
+            report = report_path.read_text(encoding="utf-8")
+            self.assertIn("Tunisia Ecological Risk DSS", report)
+            self.assertIn("Ecological risk:", report)
+            self.assertIn("Recommended action:", report)
+            self.assertIn("Strongest activated rules:", report)
+            self.assertIn("Test Scenario", report)
 
     def test_batch_evaluation_and_bad_row_diagnostics(self):
         mixed = {name: 50.0 for name in self.cfg["inputs"]}

@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 
 import numpy as np
 import pandas as pd
@@ -15,6 +15,7 @@ from fuzzy_engine import (
     load_config,
     build_fuzzy_system,
     evaluate_site,
+    export_evaluation_report,
     get_demo_scenarios,
     get_rule_activations,
 )
@@ -28,6 +29,7 @@ class EcoFuzzyGUI:
     def __init__(self, root):
         self.root = root
         self.root.title("Tunisia Ecological Risk DSS")
+        self.current_site_name = "Custom Environmental Scenario"
 
         self.cfg = load_config(BASE_DIR / "config" / "fuzzy_config.json")
         self.antecedents, self.consequents, self.system = build_fuzzy_system(self.cfg)
@@ -85,6 +87,7 @@ class EcoFuzzyGUI:
             ).pack(fill="x", pady=1)
 
         ttk.Button(left, text="Evaluate Risk", command=self.evaluate).pack(fill="x", pady=(10, 0))
+        ttk.Button(left, text="Export Evaluation Report", command=self.export_report).pack(fill="x", pady=(6, 0))
 
         right = ttk.Frame(main)
         right.grid(row=0, column=1, sticky="nsew")
@@ -130,15 +133,45 @@ class EcoFuzzyGUI:
     def load_site_row(self, idx):
         row = self.df.iloc[idx]
         self.site_cb.current(idx)
+        self.current_site_name = f"{row['region']} ({row['season']})"
         for name in self.cfg["inputs"]:
             self.sliders[name].set(float(row[name]))
         self.evaluate()
 
     def load_scenario(self, scenario_name):
         scenario = get_demo_scenarios(self.cfg)[scenario_name]
+        self.current_site_name = scenario_name
         for name, value in scenario.items():
             self.sliders[name].set(value)
         self.evaluate()
+
+    def export_report(self):
+        values = {name: self.sliders[name].get() for name in self.cfg["inputs"]}
+        path = filedialog.asksaveasfilename(
+            title="Export Evaluation Report",
+            defaultextension=".txt",
+            initialdir=str(OUTPUT_DIR),
+            initialfile="evaluation_report.txt",
+            filetypes=[("Text report", "*.txt"), ("All files", "*.*")],
+        )
+        if not path:
+            return
+        try:
+            report_path = export_evaluation_report(
+                path,
+                values,
+                self.cfg,
+                self.antecedents,
+                self.consequents,
+                self.system,
+                getattr(self, "current_site_name", "Custom Environmental Scenario"),
+            )
+            messagebox.showinfo(
+                "Report Exported",
+                f"Evaluation report saved to:\n{report_path}",
+            )
+        except Exception as exc:
+            messagebox.showerror("Report Export Error", str(exc))
 
     def evaluate(self):
         values = {name: self.sliders[name].get() for name in self.cfg["inputs"]}
