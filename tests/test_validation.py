@@ -212,6 +212,43 @@ class FuzzyEngineValidationTests(unittest.TestCase):
         self.assertGreater(extreme[0], healthy[0])
         self.assertGreater(extreme[1], healthy[1])
 
+    def test_real_tunisian_sites_produce_expected_risk_tiers(self):
+        clean_path = Path("outputs") / "clean_tunisia_sites.csv"
+        if not clean_path.exists():
+            clean_path = Path(__file__).resolve().parents[1] / clean_path
+
+        sites = pd.read_csv(clean_path)
+        scored = evaluate_dataframe(
+            sites,
+            self.cfg,
+            self.antecedents,
+            self.consequents,
+            self.system,
+        )
+
+        by_region = scored.set_index("region")
+        ichkeul_risk = by_region.loc["Ichkeul Wetland", "ecological_risk"]
+        sfax_risk = by_region.loc["Sfax Industrial", "ecological_risk"]
+        bizerte_risk = by_region.loc["Bizerte Lagoon", "ecological_risk"]
+
+        self.assertLess(ichkeul_risk, 30.0)
+        self.assertGreater(sfax_risk, 80.0)
+        self.assertGreaterEqual(bizerte_risk, 40.0)
+        self.assertLess(bizerte_risk, 60.0)
+
+        ichkeul_action = by_region.loc["Ichkeul Wetland", "recommended_action"]
+        sfax_action = by_region.loc["Sfax Industrial", "recommended_action"]
+        self.assertLess(ichkeul_action, 40.0)
+        self.assertGreater(sfax_action, ichkeul_action)
+
+        if hasattr(self, "subTest"):
+            for region, row in by_region.iterrows():
+                with self.subTest(region=region):
+                    self.assertGreaterEqual(row["ecological_risk"], 0.0)
+                    self.assertLessEqual(row["ecological_risk"], 100.0)
+                    self.assertGreaterEqual(row["recommended_action"], 0.0)
+                    self.assertLessEqual(row["recommended_action"], 100.0)
+
     def test_sensitivity_analysis_is_bounded(self):
         mixed = {name: 50.0 for name in self.cfg["inputs"]}
         sensitivity = analyze_sensitivity(
