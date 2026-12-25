@@ -1,0 +1,24 @@
+Tunisia Ecological Risk DSS - Evaluation Report
+================================================
+Site/scenario: Extreme Stress
+Ecological risk: 87.86/100
+Recommended action: 67.80/100 (Targeted Conservation)
+
+Input values:
+- air_pollution_aqi: 90.00
+- water_salinity: 90.00
+- soil_moisture: 10.00
+- soil_erosion: 90.00
+- vegetation_cover: 10.00
+- biodiversity_index: 10.00
+- heat_stress: 90.00
+- coastal_runoff: 90.00
+- groundwater_depletion: 90.00
+- fire_hazard: 90.00
+
+Strongest activated rules:
+- R1 (strength=0.778): heat_stress=high AND fire_hazard=high -> risk=high, action=emergency_intervention
+- R2 (strength=0.778): water_salinity=high AND groundwater_depletion=high -> risk=high, action=emergency_intervention
+- R3 (strength=0.778): coastal_runoff=high AND biodiversity_index=low -> risk=high, action=emergency_intervention
+- R4 (strength=0.778): air_pollution_aqi=high AND heat_stress=high -> risk=high, action=targeted_conservation
+- R5 (strength=0.778): soil_erosion=high AND vegetation_cover=low -> risk=high, action=targeted_conservation
