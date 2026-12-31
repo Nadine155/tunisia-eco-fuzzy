@@ -1,9 +1,7 @@
-import json
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog
+from tkinter import ttk, filedialog
 
-import numpy as np
 import pandas as pd
 import matplotlib
 matplotlib.use("TkAgg")
@@ -29,6 +27,12 @@ class EcoFuzzyGUI:
     def __init__(self, root):
         self.root = root
         self.root.title("Tunisia Ecological Risk DSS")
+        screen_width = root.winfo_screenwidth()
+        screen_height = root.winfo_screenheight()
+        window_width = min(1280, max(900, screen_width - 80))
+        window_height = min(900, max(700, screen_height - 100))
+        self.root.geometry(f"{window_width}x{window_height}+20+20")
+        self.root.minsize(min(1120, window_width), min(760, window_height))
         self.current_site_name = "Custom Environmental Scenario"
 
         self.cfg = load_config(BASE_DIR / "config" / "fuzzy_config.json")
@@ -49,100 +53,169 @@ class EcoFuzzyGUI:
     def _build_ui(self):
         main = ttk.Frame(self.root, padding=10)
         main.pack(fill="both", expand=True)
+        main.columnconfigure(0, weight=0)
+        main.columnconfigure(1, weight=1)
+        main.rowconfigure(0, weight=1)
 
-        left = ttk.LabelFrame(main, text="Tunisia Environmental Inputs (0-100)", padding=10)
+        left = ttk.LabelFrame(main, text="Environmental Inputs (0-100 index)", padding=12)
         left.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
 
         if self.df is not None and len(self.df) > 0:
             site_bar = ttk.Frame(left)
-            site_bar.pack(fill="x", pady=(0, 8))
-            ttk.Label(site_bar, text="Site:").pack(side="left")
+            site_bar.pack(fill="x", pady=(0, 10))
+            ttk.Label(site_bar, text="Load prepared site:").pack(anchor="w")
             options = [f"{i}: {r['region']} ({r['season']})" for i, r in self.df.iterrows()]
-            self.site_cb = ttk.Combobox(site_bar, values=options, state="readonly", width=30)
-            self.site_cb.pack(side="left", padx=6)
+            self.site_cb = ttk.Combobox(site_bar, values=options, state="readonly", width=34)
+            self.site_cb.pack(fill="x", pady=(3, 0))
             self.site_cb.bind("<<ComboboxSelected>>", self._on_site_select)
 
         for name in self.cfg["inputs"]:
             row = ttk.Frame(left)
-            row.pack(fill="x", pady=2)
-            ttk.Label(row, text=name.replace("_", " ").title(), width=22).pack(side="left")
+            row.pack(fill="x", pady=3)
+            label = name.replace("_", " ").title().replace("Aqi", "AQI")
+            ttk.Label(row, text=label, width=23, anchor="w").pack(side="left")
             var = tk.DoubleVar(value=50.0)
-            scale = ttk.Scale(row, from_=0, to=100, variable=var, orient="horizontal", length=150)
-            scale.pack(side="left", padx=4)
+            scale = ttk.Scale(row, from_=0, to=100, variable=var, orient="horizontal", length=170)
+            scale.pack(side="left", padx=6, fill="x", expand=True)
             lbl = ttk.Label(row, text="50.0", width=5)
             lbl.pack(side="left")
-            var.trace_add("write", lambda *_, v=var, l=lbl: l.config(text=f"{v.get():.1f}"))
+            var.trace_add(
+                "write",
+                lambda *_, v=var, l=lbl: self._on_input_changed(v, l),
+            )
             self.sliders[name] = var
             self.labels[name] = lbl
 
         scenario_frame = ttk.Frame(left)
-        scenario_frame.pack(fill="x", pady=(8, 0))
-        ttk.Label(scenario_frame, text="Demo scenarios:").pack(anchor="w")
-        for name in get_demo_scenarios(self.cfg):
+        scenario_frame.pack(fill="x", pady=(12, 0))
+        ttk.Label(scenario_frame, text="Preset scenarios").grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 4)
+        )
+        scenario_frame.columnconfigure(0, weight=1)
+        scenario_frame.columnconfigure(1, weight=1)
+        for index, name in enumerate(get_demo_scenarios(self.cfg)):
             ttk.Button(
                 scenario_frame,
                 text=name,
                 command=lambda scenario_name=name:
                 self.load_scenario(scenario_name),
-            ).pack(fill="x", pady=1)
+            ).grid(row=1 + index // 2, column=index % 2, sticky="ew", padx=2, pady=2)
 
-        ttk.Button(left, text="Evaluate Risk", command=self.evaluate).pack(fill="x", pady=(10, 0))
-        ttk.Button(left, text="Export Evaluation Report", command=self.export_report).pack(fill="x", pady=(6, 0))
+        ttk.Button(left, text="Evaluate Risk", command=self.evaluate).pack(
+            fill="x", pady=(12, 0)
+        )
+        ttk.Button(left, text="Export Evaluation Report", command=self.export_report).pack(
+            fill="x", pady=(6, 0)
+        )
 
         right = ttk.Frame(main)
         right.grid(row=0, column=1, sticky="nsew")
+        right.columnconfigure(0, weight=1)
+        right.rowconfigure(3, weight=1)
 
-        self.result_lbl = ttk.Label(right, text="Risk: -- | Action: --", font=("Segoe UI", 11, "bold"))
-        self.result_lbl.pack(anchor="w", pady=(0, 6))
+        self.result_lbl = ttk.Label(
+            right,
+            text="Ecological Risk: --/100  |  Action Priority: --/100",
+            font=("Segoe UI", 12, "bold"),
+        )
+        self.result_lbl.pack(anchor="w", pady=(2, 10))
 
-        explanation = ttk.LabelFrame(right, text="Strongest Activated Rules", padding=6)
-        explanation.pack(fill="x", pady=(0, 6))
+        explanation = ttk.LabelFrame(
+            right, text="Why this result? | Strongest activated rules", padding=10
+        )
+        explanation.pack(fill="x", pady=(0, 8))
+        rule_body = ttk.Frame(explanation)
+        rule_body.pack(fill="x")
         self.rule_text = tk.Text(
-            explanation,
+            rule_body,
             height=7,
             width=78,
             wrap="word",
             state="disabled",
             font=("Segoe UI", 9),
+            padx=6,
+            pady=6,
         )
-        self.rule_text.pack(fill="x")
+        rule_scroll = ttk.Scrollbar(rule_body, orient="vertical", command=self.rule_text.yview)
+        self.rule_text.configure(yscrollcommand=rule_scroll.set)
+        self.rule_text.pack(side="left", fill="both", expand=True)
+        rule_scroll.pack(side="right", fill="y")
 
-        sensitivity = ttk.LabelFrame(right, text="Sensitivity Analysis (+/-10)", padding=6)
-        sensitivity.pack(fill="x", pady=(0, 6))
+        sensitivity = ttk.LabelFrame(
+            right,
+            text="Sensitivity | Effect of changing one input by 10 points",
+            padding=10,
+        )
+        sensitivity.pack(fill="x", pady=(0, 8))
+        sensitivity_body = ttk.Frame(sensitivity)
+        sensitivity_body.pack(fill="x")
         self.sensitivity_text = tk.Text(
-            sensitivity,
+            sensitivity_body,
             height=5,
             width=78,
             wrap="word",
             state="disabled",
             font=("Segoe UI", 9),
+            padx=6,
+            pady=6,
         )
-        self.sensitivity_text.pack(fill="x")
+        sensitivity_scroll = ttk.Scrollbar(
+            sensitivity_body, orient="vertical", command=self.sensitivity_text.yview
+        )
+        self.sensitivity_text.configure(yscrollcommand=sensitivity_scroll.set)
+        self.sensitivity_text.pack(side="left", fill="both", expand=True)
+        sensitivity_scroll.pack(side="right", fill="y")
 
         self.fig = Figure(figsize=(6.0, 4.8), dpi=100)
         self.ax_risk = self.fig.add_subplot(211)
         self.ax_action = self.fig.add_subplot(212)
         self.canvas = FigureCanvasTkAgg(self.fig, master=right)
         self.canvas.get_tk_widget().pack(fill="both", expand=True)
+        self.status_lbl = ttk.Label(right, text="Ready.", anchor="w", wraplength=900)
+        self.status_lbl.pack(fill="x", pady=(5, 0))
+
+    def _set_status(self, message):
+        self.status_lbl.config(text=message)
+
+    def _on_input_changed(self, variable, label):
+        label.config(text=f"{variable.get():.1f}")
+        if hasattr(self, "status_lbl"):
+            self._set_status("Inputs changed — select Evaluate Risk to refresh results.")
 
     def _on_site_select(self, _event):
         idx = self.site_cb.current()
         if idx >= 0:
             self.load_site_row(idx)
+        else:
+            self._set_status("Select a prepared site, or adjust the inputs manually.")
 
     def load_site_row(self, idx):
-        row = self.df.iloc[idx]
-        self.site_cb.current(idx)
-        self.current_site_name = f"{row['region']} ({row['season']})"
-        for name in self.cfg["inputs"]:
-            self.sliders[name].set(float(row[name]))
-        self.evaluate()
+        if self.df is None or idx < 0 or idx >= len(self.df):
+            self._set_status("That prepared-site selection is unavailable.")
+            return
+        try:
+            row = self.df.iloc[idx]
+            self.site_cb.current(idx)
+            self.current_site_name = f"{row['region']} ({row['season']})"
+            for name in self.cfg["inputs"]:
+                self.sliders[name].set(float(row[name]))
+            self._set_status(f"Loaded prepared site: {self.current_site_name}")
+            self.evaluate()
+        except (KeyError, TypeError, ValueError, IndexError) as exc:
+            self._set_status(f"Could not load prepared site: {exc}")
 
     def load_scenario(self, scenario_name):
-        scenario = get_demo_scenarios(self.cfg)[scenario_name]
+        scenarios = get_demo_scenarios(self.cfg)
+        if scenario_name not in scenarios:
+            self._set_status(f"Unknown preset scenario: {scenario_name}")
+            return
+        scenario = scenarios[scenario_name]
         self.current_site_name = scenario_name
+        if hasattr(self, "site_cb"):
+            self.site_cb.set("")
         for name, value in scenario.items():
             self.sliders[name].set(value)
+        self._set_status(f"Loaded preset scenario: {scenario_name}")
         self.evaluate()
 
     def export_report(self):
@@ -155,6 +228,7 @@ class EcoFuzzyGUI:
             filetypes=[("Text report", "*.txt"), ("All files", "*.*")],
         )
         if not path:
+            self._set_status("Report export canceled.")
             return
         try:
             report_path = export_evaluation_report(
@@ -166,12 +240,9 @@ class EcoFuzzyGUI:
                 self.system,
                 getattr(self, "current_site_name", "Custom Environmental Scenario"),
             )
-            messagebox.showinfo(
-                "Report Exported",
-                f"Evaluation report saved to:\n{report_path}",
-            )
+            self._set_status(f"Report exported: {report_path}")
         except Exception as exc:
-            messagebox.showerror("Report Export Error", str(exc))
+            self._set_status(f"Report export failed: {exc}")
 
     def evaluate(self):
         values = {name: self.sliders[name].get() for name in self.cfg["inputs"]}
@@ -180,7 +251,8 @@ class EcoFuzzyGUI:
                 values, self.cfg, self.antecedents, self.consequents, self.system
             )
         except Exception as exc:
-            messagebox.showerror("Validation / Inference Error", str(exc))
+            self.result_lbl.config(text="Evaluation failed — previous scores are not current.")
+            self._set_status(f"Validation / inference error: {exc}")
             return
 
         if action < 40:
@@ -190,12 +262,20 @@ class EcoFuzzyGUI:
         else:
             action_text = "Emergency Intervention"
 
+        try:
+            activations = get_rule_activations(
+                values, self.cfg, self.antecedents, limit=5
+            )
+            sensitivity = analyze_sensitivity(
+                values, self.cfg, self.antecedents, self.consequents, self.system
+            )
+        except Exception as exc:
+            self.result_lbl.config(text="Evaluation details failed — results are not current.")
+            self._set_status(f"Evaluation details error: {exc}")
+            return
+
         self.result_lbl.config(
             text=f"Ecological Risk: {risk:.1f}/100  |  Action: {action:.1f}/100 ({action_text})"
-        )
-
-        activations = get_rule_activations(
-            values, self.cfg, self.antecedents, limit=5
         )
         if activations:
             lines = []
@@ -206,7 +286,8 @@ class EcoFuzzyGUI:
                 )
                 lines.append(
                     f"R{item['rule_number']}  strength {item['activation']:.2f}  "
-                    f"{conditions}  -> risk: {item['risk']}, action: {item['action']}"
+                    f"{conditions}  -> risk: {item['risk'].title()}, "
+                    f"action: {item['action'].replace('_', ' ').title()}"
                 )
             explanation_text = "\n".join(lines)
         else:
@@ -217,9 +298,6 @@ class EcoFuzzyGUI:
         self.rule_text.insert("1.0", explanation_text)
         self.rule_text.config(state="disabled")
 
-        sensitivity = analyze_sensitivity(
-            values, self.cfg, self.antecedents, self.consequents, self.system
-        )
         ranked_changes = sorted(
             sensitivity["changes"],
             key=lambda item: abs(item["risk_delta"]) + abs(item["action_delta"]),
@@ -228,7 +306,7 @@ class EcoFuzzyGUI:
         sensitivity_lines = []
         for item in ranked_changes[:5]:
             sensitivity_lines.append(
-                f"{item['input'].replace('_', ' ')} {item['direction']} "
+                f"{item['input'].replace('_', ' ').title()} {item['direction']} "
                 f"to {item['candidate_value']:.0f}: "
                 f"risk {item['risk_delta']:+.2f}, "
                 f"action {item['action_delta']:+.2f}"
@@ -245,23 +323,60 @@ class EcoFuzzyGUI:
         self.sensitivity_text.config(state="disabled")
 
         x = self.consequents["ecological_risk"].universe
+        risk_colors = {"low": "#0072B2", "moderate": "#E69F00", "high": "#D55E00"}
         self.ax_risk.clear()
         for label, term in self.consequents["ecological_risk"].terms.items():
-            self.ax_risk.plot(x, term.mf, label=label)
-        self.ax_risk.axvline(risk, color="black", linestyle="--", linewidth=2)
-        self.ax_risk.set_title("Global Ecological Risk (Tunisia)")
-        self.ax_risk.legend(loc="upper left")
+            self.ax_risk.plot(
+                x,
+                term.mf,
+                color=risk_colors.get(label, "#555555"),
+                linewidth=2.2,
+                label=label.replace("_", " ").title(),
+            )
+        self.ax_risk.axvline(
+            risk, color="black", linestyle="--", linewidth=2, label=f"Score: {risk:.2f}"
+        )
+        self.ax_risk.set_title("Ecological Risk Score")
+        self.ax_risk.set_xlabel("Score (0-100)")
+        self.ax_risk.set_ylabel("Membership degree")
+        self.ax_risk.set_ylim(-0.04, 1.12)
+        self.ax_risk.grid(axis="y", alpha=0.2)
+        self.ax_risk.tick_params(labelsize=9)
+        self.ax_risk.legend(loc="upper left", ncol=2, fontsize=9)
 
+        action_colors = {
+            "monitor": "#0072B2",
+            "targeted_conservation": "#E69F00",
+            "emergency_intervention": "#D55E00",
+        }
         self.ax_action.clear()
         for label, term in self.consequents["recommended_action"].terms.items():
-            self.ax_action.plot(x, term.mf, label=label)
-        self.ax_action.axvline(action, color="black", linestyle="--", linewidth=2)
+            self.ax_action.plot(
+                x,
+                term.mf,
+                color=action_colors.get(label, "#555555"),
+                linewidth=2.2,
+                label=label.replace("_", " ").title(),
+            )
+        self.ax_action.axvline(
+            action, color="black", linestyle="--", linewidth=2, label=f"Score: {action:.2f}"
+        )
         self.ax_action.set_title("Recommended Action Priority")
-        self.ax_action.legend(loc="upper left")
+        self.ax_action.set_xlabel("Priority score (0-100)")
+        self.ax_action.set_ylabel("Membership degree")
+        self.ax_action.set_ylim(-0.04, 1.12)
+        self.ax_action.grid(axis="y", alpha=0.2)
+        self.ax_action.tick_params(labelsize=9)
+        self.ax_action.legend(loc="upper left", ncol=2, fontsize=9)
 
         self.fig.tight_layout()
         self.canvas.draw()
-        self.fig.savefig(OUTPUT_DIR / "gui_evaluation.png", dpi=150)
+        self._set_status(f"Evaluation updated: {self.current_site_name}")
+        self.fig.savefig(
+            OUTPUT_DIR / "gui_evaluation.png",
+            dpi=250,
+            bbox_inches="tight",
+        )
 
 
 if __name__ == "__main__":

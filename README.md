@@ -30,11 +30,15 @@ The system accepts 10 values between 0 and 100:
 10. Fire hazard
 
 For each input, the fuzzy model uses `low`, `medium`, and `high` triangular membership sets.
+Input and output values are normalized, unitless 0–100 index scores, not physical measurements.
 
 ## Outputs
 
 - **Ecological risk:** `low`, `moderate`, or `high`
 - **Recommended action:** `monitor`, `targeted conservation`, or `emergency intervention`
+
+The scores are continuous centroid outputs; the membership labels are fuzzy sets rather than
+hard, mutually exclusive score bands.
 
 The current inference settings use:
 
@@ -46,16 +50,20 @@ The current inference settings use:
 
 ## Windows setup
 
-Run these commands from the project directory:
+Run these commands from the project directory (Python 3.14.4 was used for the current
+validation):
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install pandas numpy matplotlib scikit-fuzzy scipy networkx
+python -m pip install -r requirements.txt
 ```
 
-The application is designed to operate offline after installation.
+Tkinter is part of the Windows Python installation and is not installed from pip.
+The pinned environment runs on Python 3.14.4; scikit-fuzzy currently emits a NumPy
+deprecation warning during some tests, but the test suite passes. The application is
+designed to operate offline after installation.
 
 ## Complete workflow
 
@@ -91,7 +99,10 @@ python -m tests.test_validation
 - `outputs/heat_levels_bar.png`: site heat-level comparison
 - `outputs/seasons_pie.png`: seasonal record distribution
 - `outputs/gui_evaluation.png`: latest GUI evaluation chart
-- `evaluation_report.txt`: optional user-exported text report
+- `outputs/evaluation_report.txt`: default location for the optional user-exported text report
+
+The preprocessing charts are exported at 300 DPI; the GUI evaluation chart is exported at
+250 DPI for presentation use.
 
 ## Validation
 
